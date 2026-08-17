@@ -1,11 +1,10 @@
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import {
   Dashboard,
   App,
   SystemPrompts,
   ViewChat,
   Settings,
-  DevSpace,
   Shortcuts,
   Audio,
   Screenshot,
@@ -29,7 +28,7 @@ export default function AppRoutes() {
           <Route path="/settings" element={<Settings />} />
           <Route path="/audio" element={<Audio />} />
           <Route path="/responses" element={<Responses />} />
-          <Route path="/dev-space" element={<DevSpace />} />
+          <Route path="/dev-space" element={<Navigate to="/settings" replace />} />
         </Route>
       </Routes>
     </Router>

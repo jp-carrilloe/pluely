@@ -1,11 +1,8 @@
-use crate::api::get_stored_credentials;
 use serde::{Deserialize, Serialize};
 use std::env;
 use std::fs;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
-use tauri_plugin_machine_uid::MachineUidExt;
-use uuid::Uuid;
 
 fn get_payment_endpoint() -> Result<String, String> {
     if let Ok(endpoint) = env::var("PAYMENT_ENDPOINT") {

@@ -1,6 +1,5 @@
 import {
   Settings,
-  Code,
   MessagesSquare,
   WandSparkles,
   AudioLinesIcon,
@@ -44,7 +43,7 @@ export const useMenuItems = () => {
     },
     {
       icon: Settings,
-      label: "App Settings",
+      label: "Settings",
       href: "/settings",
     },
     {
@@ -66,12 +65,6 @@ export const useMenuItems = () => {
       icon: SquareSlashIcon,
       label: "Cursor & Shortcuts",
       href: "/shortcuts",
-    },
-
-    {
-      icon: Code,
-      label: "Dev space",
-      href: "/dev-space",
     },
   ];
 

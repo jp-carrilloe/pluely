@@ -5,7 +5,11 @@ import {
   STORAGE_KEYS,
 } from "@/config";
 import { getPlatform, safeLocalStorage, trackAppStart } from "@/lib";
-import { getShortcutsConfig } from "@/lib/storage";
+import {
+  getShortcutsConfig,
+  getSecureApiKey,
+  setSecureApiKey,
+} from "@/lib/storage";
 import {
   getCustomizableState,
   setCustomizableState,
@@ -104,8 +108,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     provider: string;
     variables: Record<string, string>;
   }>({
-    provider: "",
-    variables: {},
+    provider: "ollama",
+    variables: {
+      model: "gemma3:4b",
+    },
   });
 
   // STT Providers
@@ -233,7 +239,36 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       STORAGE_KEYS.SELECTED_AI_PROVIDER
     );
     if (savedSelectedAi) {
-      setSelectedAIProvider(JSON.parse(savedSelectedAi));
+      try {
+        const parsed = JSON.parse(savedSelectedAi);
+        setSelectedAIProvider(parsed);
+        // Check keychain asynchronously for provider api key if missing
+        if (parsed?.provider && !parsed?.variables?.api_key) {
+          getSecureApiKey(parsed.provider).then((keychainKey) => {
+            if (keychainKey) {
+              setSelectedAIProvider((prev) => ({
+                ...prev,
+                variables: {
+                  ...prev.variables,
+                  api_key: keychainKey,
+                },
+              }));
+            }
+          });
+        }
+      } catch {
+        setSelectedAIProvider({
+          provider: "ollama",
+          variables: { model: "gemma3:4b" },
+        });
+      }
+    } else {
+      setSelectedAIProvider({
+        provider: "ollama",
+        variables: {
+          model: "gemma3:4b",
+        },
+      });
     }
 
     // Load selected STT provider
@@ -512,6 +547,15 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     ...customSttProviders,
   ];
 
+  const getSavedAIConfigs = (): Record<string, Record<string, string>> => {
+    try {
+      const saved = safeLocalStorage.getItem(STORAGE_KEYS.SAVED_AI_CONFIGS);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  };
+
   const onSetSelectedAIProvider = ({
     provider,
     variables,
@@ -522,6 +566,71 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     if (provider && !allAiProviders.some((p) => p.id === provider)) {
       console.warn(`Invalid AI provider ID: ${provider}`);
       return;
+    }
+
+    const savedConfigs = getSavedAIConfigs();
+    let finalVariables = { ...variables };
+
+    const DEFAULT_PROVIDER_MODELS: Record<string, string> = {
+      groq: "llama-3.3-70b-versatile",
+      ollama: "gemma3:4b",
+      openai: "gpt-4o",
+      claude: "claude-3-7-sonnet-20250219",
+      grok: "grok-2-latest",
+      gemini: "gemini-2.0-flash",
+      mistral: "mistral-large-latest",
+      perplexity: "sonar-reasoning",
+      openrouter: "anthropic/claude-3.5-sonnet",
+      cohere: "command-r-plus",
+      lmstudio: "local-model",
+    };
+
+    // If variables is empty (e.g. user just switched provider in dropdown), restore saved variables
+    if (Object.keys(finalVariables).length === 0) {
+      if (savedConfigs[provider] && Object.keys(savedConfigs[provider]).length > 0) {
+        finalVariables = { ...savedConfigs[provider] };
+      }
+      
+      // Auto-assign default model if none exists
+      if (!finalVariables.model && DEFAULT_PROVIDER_MODELS[provider]) {
+        finalVariables.model = DEFAULT_PROVIDER_MODELS[provider];
+      }
+
+      // Check keychain if api_key not in savedConfigs
+      if (!finalVariables.api_key) {
+        getSecureApiKey(provider).then((keychainKey) => {
+          if (keychainKey) {
+            setSelectedAIProvider((prev) => {
+              if (prev.provider === provider) {
+                return {
+                  ...prev,
+                  variables: { ...prev.variables, api_key: keychainKey },
+                };
+              }
+              return prev;
+            });
+          }
+        });
+      }
+    } else {
+      // If model is missing in provided variables, retain existing or default model
+      if (!finalVariables.model) {
+        finalVariables.model = savedConfigs[provider]?.model || DEFAULT_PROVIDER_MODELS[provider] || "";
+      }
+
+      // Save updated variables for this provider
+      savedConfigs[provider] = {
+        ...(savedConfigs[provider] || {}),
+        ...finalVariables,
+      };
+      safeLocalStorage.setItem(
+        STORAGE_KEYS.SAVED_AI_CONFIGS,
+        JSON.stringify(savedConfigs)
+      );
+
+      if ("api_key" in finalVariables) {
+        setSecureApiKey(provider, finalVariables.api_key || "");
+      }
     }
 
     // Update supportsImages immediately when provider changes
@@ -536,11 +645,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       }
     }
 
-    setSelectedAIProvider((prev) => ({
-      ...prev,
+    setSelectedAIProvider({
       provider,
-      variables,
-    }));
+      variables: finalVariables,
+    });
   };
 
   // Setter for selected STT with validation
