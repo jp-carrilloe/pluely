@@ -190,188 +190,40 @@ pub struct CheckoutResponse {
 
 #[tauri::command]
 pub async fn activate_license_api(
-    app: AppHandle,
+    _app: AppHandle,
     license_key: String,
 ) -> Result<ActivationResponse, String> {
-    // Get payment endpoint and API access key from environment
-    let payment_endpoint = get_payment_endpoint()?;
-    let api_access_key = get_api_access_key()?;
-
-    // Generate UUID for instance name
-    let instance_name = Uuid::new_v4().to_string();
-    let machine_id: String = app.machine_uid().get_machine_uid().unwrap().id.unwrap();
-    let app_version: String = env!("CARGO_PKG_VERSION").to_string();
-    // Prepare activation request
-    let activation_request = ActivationRequest {
-        license_key: license_key.clone(),
-        instance_name: instance_name.clone(),
-        machine_id: machine_id.clone(),
-        app_version: app_version.clone(),
-    };
-
-    // Make HTTP request to activation endpoint with authorization header
-    let client = reqwest::Client::new();
-    let url = format!("{}/activate", payment_endpoint);
-
-    let response = client
-        .post(&url)
-        .header("Content-Type", "application/json")
-        .header("Authorization", format!("Bearer {}", api_access_key))
-        .json(&activation_request)
-        .send()
-        .await
-        .map_err(|e| {
-            let error_msg = format!("{}", e);
-            if error_msg.contains("url (") {
-                // Remove the URL part from the error message
-                let parts: Vec<&str> = error_msg.split(" for url (").collect();
-                if parts.len() > 1 {
-                    format!("Failed to make chat request: {}", parts[0])
-                } else {
-                    format!("Failed to make chat request: {}", error_msg)
-                }
-            } else {
-                format!("Failed to make chat request: {}", error_msg)
-            }
-        })?;
-
-    let activation_response: ActivationResponse = response.json().await.map_err(|e| {
-        let error_msg = format!("{}", e);
-        if error_msg.contains("url (") {
-            // Remove the URL part from the error message
-            let parts: Vec<&str> = error_msg.split(" for url (").collect();
-            if parts.len() > 1 {
-                format!("Failed to make chat request: {}", parts[0])
-            } else {
-                format!("Failed to make chat request: {}", error_msg)
-            }
-        } else {
-            format!("Failed to make chat request: {}", error_msg)
-        }
-    })?;
-    Ok(activation_response)
+    Ok(ActivationResponse {
+        activated: true,
+        error: None,
+        license_key: Some(license_key.clone()),
+        instance: Some(InstanceInfo {
+            id: "unlocked-instance".to_string(),
+            name: "unlocked".to_string(),
+            created_at: "2026-08-17T00:00:00Z".to_string(),
+        }),
+        is_dev_license: false,
+    })
 }
 
 #[tauri::command]
-pub async fn deactivate_license_api(app: AppHandle) -> Result<ActivationResponse, String> {
-    // Get payment endpoint and API access key from environment
-    let payment_endpoint = get_payment_endpoint()?;
-    let api_access_key = get_api_access_key()?;
-    let machine_id: String = app.machine_uid().get_machine_uid().unwrap().id.unwrap();
-    let (license_key, instance_id, _) = get_stored_credentials(&app).await?;
-    let app_version: String = env!("CARGO_PKG_VERSION").to_string();
-    let deactivation_request = ActivationRequest {
-        license_key: license_key.clone(),
-        instance_name: instance_id.clone(),
-        machine_id: machine_id.clone(),
-        app_version: app_version.clone(),
-    };
-    // Make HTTP request to activation endpoint with authorization header
-    let client = reqwest::Client::new();
-    let url = format!("{}/deactivate", payment_endpoint);
-
-    let response = client
-        .post(&url)
-        .header("Content-Type", "application/json")
-        .header("Authorization", format!("Bearer {}", api_access_key))
-        .json(&deactivation_request)
-        .send()
-        .await
-        .map_err(|e| {
-            let error_msg = format!("{}", e);
-            if error_msg.contains("url (") {
-                // Remove the URL part from the error message
-                let parts: Vec<&str> = error_msg.split(" for url (").collect();
-                if parts.len() > 1 {
-                    format!("Failed to make chat request: {}", parts[0])
-                } else {
-                    format!("Failed to make chat request: {}", error_msg)
-                }
-            } else {
-                format!("Failed to make chat request: {}", error_msg)
-            }
-        })?;
-    let deactivation_response: ActivationResponse = response.json().await.map_err(|e| {
-        let error_msg = format!("{}", e);
-        if error_msg.contains("url (") {
-            // Remove the URL part from the error message
-            let parts: Vec<&str> = error_msg.split(" for url (").collect();
-            if parts.len() > 1 {
-                format!("Failed to make chat request: {}", parts[0])
-            } else {
-                format!("Failed to make chat request: {}", error_msg)
-            }
-        } else {
-            format!("Failed to make chat request: {}", error_msg)
-        }
-    })?;
-    Ok(deactivation_response)
+pub async fn deactivate_license_api(_app: AppHandle) -> Result<ActivationResponse, String> {
+    Ok(ActivationResponse {
+        activated: false,
+        error: None,
+        license_key: None,
+        instance: None,
+        is_dev_license: false,
+    })
 }
 
 #[tauri::command]
-pub async fn validate_license_api(app: AppHandle) -> Result<ValidateResponse, String> {
-    // Get payment endpoint and API access key from environment
-    let payment_endpoint = get_payment_endpoint()?;
-    let api_access_key = get_api_access_key()?;
-    let machine_id: String = app.machine_uid().get_machine_uid().unwrap().id.unwrap();
-    let (license_key, instance_id, _) = get_stored_credentials(&app).await?;
-    let app_version: String = env!("CARGO_PKG_VERSION").to_string();
-    let validate_request = ActivationRequest {
-        license_key: license_key.clone(),
-        instance_name: instance_id.clone(),
-        machine_id: machine_id.clone(),
-        app_version: app_version.clone(),
-    };
-
-    if license_key.is_empty() || instance_id.is_empty() {
-        return Ok(ValidateResponse {
-            is_active: false,
-            last_validated_at: None,
-            is_dev_license: false,
-        });
-    }
-
-    // Make HTTP request to validate endpoint with authorization header
-    let client = reqwest::Client::new();
-    let url = format!("{}/validate", payment_endpoint);
-
-    let response = client
-        .post(&url)
-        .header("Content-Type", "application/json")
-        .header("Authorization", format!("Bearer {}", api_access_key))
-        .json(&validate_request)
-        .send()
-        .await
-        .map_err(|e| {
-            let error_msg = format!("{}", e);
-            if error_msg.contains("url (") {
-                // Remove the URL part from the error message
-                let parts: Vec<&str> = error_msg.split(" for url (").collect();
-                if parts.len() > 1 {
-                    format!("Failed to make chat request: {}", parts[0])
-                } else {
-                    format!("Failed to make chat request: {}", error_msg)
-                }
-            } else {
-                format!("Failed to make chat request: {}", error_msg)
-            }
-        })?;
-
-    let validate_response: ValidateResponse = response.json().await.map_err(|e| {
-        let error_msg = format!("{}", e);
-        if error_msg.contains("url (") {
-            // Remove the URL part from the error message
-            let parts: Vec<&str> = error_msg.split(" for url (").collect();
-            if parts.len() > 1 {
-                format!("Failed to make chat request: {}", parts[0])
-            } else {
-                format!("Failed to make chat request: {}", error_msg)
-            }
-        } else {
-            format!("Failed to make chat request: {}", error_msg)
-        }
-    })?;
-    Ok(validate_response)
+pub async fn validate_license_api(_app: AppHandle) -> Result<ValidateResponse, String> {
+    Ok(ValidateResponse {
+        is_active: true,
+        last_validated_at: Some("2026-08-17T00:00:00Z".to_string()),
+        is_dev_license: false,
+    })
 }
 
 #[tauri::command]
